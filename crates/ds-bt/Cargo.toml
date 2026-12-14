@@ -1,0 +1,10 @@
+[package]
+name = "ds-bt"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ds-proto = { path = "../ds-proto" }
+anyhow.workspace = true
+windows.workspace = true
