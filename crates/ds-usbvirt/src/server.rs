@@ -151,7 +151,7 @@ fn device_struct() -> Vec<u8> {
     v.extend_from_slice(&bus);
     put_u32(&mut v, 1); // busnum
     put_u32(&mut v, 2); // devnum
-    put_u32(&mut v, 2); // speed: USB_SPEED_FULL
+    put_u32(&mut v, 3); // speed: USB_SPEED_HIGH
     v.extend_from_slice(&desc::VID.to_be_bytes());
     v.extend_from_slice(&desc::PID.to_be_bytes());
     v.extend_from_slice(&u16::from_le_bytes([desc::DEVICE[12], desc::DEVICE[13]]).to_be_bytes()); // bcdDevice

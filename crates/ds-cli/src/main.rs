@@ -1,3 +1,5 @@
+mod audio_test;
+
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use ds_bt::{enumerate, find_dualsense, HidDevice};
@@ -43,8 +45,14 @@ enum Cmd {
         #[arg(long)]
         usb: bool,
     },
-    /// Цвет лайтбара по BT (0x31)
-    Lightbar { r: u8, g: u8, b: u8 },
+    /// Цвет лайтбара (0x31 по BT или 0x02 по USB)
+    Lightbar {
+        r: u8,
+        g: u8,
+        b: u8,
+        #[arg(long)]
+        usb: bool,
+    },
     /// Эффект на курок: left/right, rigid|pulse|off
     Trigger {
         side: String,
@@ -53,6 +61,15 @@ enum Cmd {
         start: u8,
         #[arg(default_value_t = 200)]
         force: u8,
+        #[arg(long)]
+        usb: bool,
+    },
+    /// Тест сквозного WASAPI-потока на виртуальный DualSense (каналы 3-4)
+    AudioTest {
+        #[arg(default_value_t = 60.0)]
+        freq: f32,
+        #[arg(default_value_t = 4)]
+        secs: u64,
     },
     /// Тест HD-haptics по BT: синус `freq` Гц, `amp` 0..127, `secs` секунд
     Haptics {
@@ -153,16 +170,21 @@ fn main() -> Result<()> {
                 );
             }
         }
-        Cmd::Lightbar { r, g, b } => {
-            let dev = open_bt()?;
-            dev.get_feature(ds_proto::FEATURE_CALIBRATION, 41)?;
+        Cmd::Lightbar { r, g, b, usb } => {
+            let info = find_dualsense(!usb)?;
+            let dev = HidDevice::open(&info)?;
             let st = OutputState { lightbar: Some((r, g, b)), ..Default::default() };
-            send(&dev, &st.build_0x31(0), false, false)?;
+            if usb {
+                send(&dev, &st.build_0x02(), false, false)?;
+            } else {
+                dev.get_feature(ds_proto::FEATURE_CALIBRATION, 41)?;
+                send(&dev, &st.build_0x31(0), false, false)?;
+            }
             println!("отправлено");
         }
-        Cmd::Trigger { side, mode, start, force } => {
-            let dev = open_bt()?;
-            dev.get_feature(ds_proto::FEATURE_CALIBRATION, 41)?;
+        Cmd::Trigger { side, mode, start, force, usb } => {
+            let info = find_dualsense(!usb)?;
+            let dev = HidDevice::open(&info)?;
             let eff = match mode.as_str() {
                 "rigid" => TriggerEffect::Rigid { start, force },
                 "pulse" => TriggerEffect::Pulse { start, force, freq: 20 },
@@ -174,8 +196,16 @@ fn main() -> Result<()> {
             } else {
                 st.right_trigger = Some(eff);
             }
-            send(&dev, &st.build_0x31(0), false, false)?;
+            if usb {
+                send(&dev, &st.build_0x02(), false, false)?;
+            } else {
+                dev.get_feature(ds_proto::FEATURE_CALIBRATION, 41)?;
+                send(&dev, &st.build_0x31(0), false, false)?;
+            }
             println!("отправлено: {side} {mode}");
+        }
+        Cmd::AudioTest { freq, secs } => {
+            audio_test::run(freq, secs)?;
         }
         Cmd::Haptics { freq, amp, secs, pad, no_init, ctrl } => {
             let dev = open_bt()?;

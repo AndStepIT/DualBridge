@@ -6,6 +6,7 @@ use crate::crc::seal_output;
 use crate::trigger::TriggerEffect;
 
 pub const BT_OUTPUT_0X31_LEN: usize = 78;
+pub const USB_OUTPUT_0X02_LEN: usize = 48;
 const COMMON_OFF: usize = 3;
 
 // valid_flag0
@@ -58,23 +59,16 @@ impl Default for OutputState {
 }
 
 impl OutputState {
-    /// Собирает 78-байтный отчёт 0x31 с CRC.
-    pub fn build_0x31(&self, seq: u8) -> [u8; BT_OUTPUT_0X31_LEN] {
-        let mut r = [0u8; BT_OUTPUT_0X31_LEN];
-        r[0] = 0x31;
-        r[1] = (seq & 0x0F) << 4;
-        r[2] = 0x10;
-        let c = &mut r[COMMON_OFF..COMMON_OFF + 47];
-
+    /// Заполняет 47-байтный блок common (одинаковый для USB 0x02 и BT 0x31).
+    pub fn fill_common(&self, c: &mut [u8]) {
         let mut f0 = 0u8;
         let mut f1 = 0u8;
         let mut f2 = 0u8;
 
         if self.haptics_mode {
-            // Режим HD-haptics: «современная» вибрация отключается, моторы идут от звукового потока.
-            f0 |= F0_HAPTICS_SELECT | F0_COMPAT_VIBRATION; // VERIFY: поведение флагов
+            f0 |= F0_HAPTICS_SELECT | F0_COMPAT_VIBRATION;
             f2 |= F2_COMPAT_VIBRATION2;
-            c[36] = 0; // reduce_motor_power = 0
+            c[36] = 0;
         } else {
             f0 |= F0_COMPAT_VIBRATION;
             f2 |= F2_COMPAT_VIBRATION2;
@@ -103,7 +97,7 @@ impl OutputState {
         if let Some((rr, g, b)) = self.lightbar {
             f1 |= F1_LIGHTBAR;
             f2 |= F2_LIGHTBAR_SETUP;
-            c[41] = 0x02; // lightbar_setup: включить (по hid-playstation: LIGHT_OUT?)  VERIFY
+            c[41] = 0x02;
             c[44] = rr;
             c[45] = g;
             c[46] = b;
@@ -115,7 +109,23 @@ impl OutputState {
         c[0] = f0;
         c[1] = f1;
         c[38] = f2;
+    }
 
+    /// Собирает 48-байтный USB-отчёт 0x02.
+    pub fn build_0x02(&self) -> [u8; USB_OUTPUT_0X02_LEN] {
+        let mut r = [0u8; USB_OUTPUT_0X02_LEN];
+        r[0] = 0x02;
+        self.fill_common(&mut r[1..48]);
+        r
+    }
+
+    /// Собирает 78-байтный отчёт 0x31 с CRC.
+    pub fn build_0x31(&self, seq: u8) -> [u8; BT_OUTPUT_0X31_LEN] {
+        let mut r = [0u8; BT_OUTPUT_0X31_LEN];
+        r[0] = 0x31;
+        r[1] = (seq & 0x0F) << 4;
+        r[2] = 0x10;
+        self.fill_common(&mut r[COMMON_OFF..COMMON_OFF + 47]);
         seal_output(&mut r);
         r
     }

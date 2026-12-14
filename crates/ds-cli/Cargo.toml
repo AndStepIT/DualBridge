@@ -13,3 +13,4 @@ ds-proto = { path = "../ds-proto" }
 ds-bt = { path = "../ds-bt" }
 anyhow.workspace = true
 clap.workspace = true
+windows.workspace = true

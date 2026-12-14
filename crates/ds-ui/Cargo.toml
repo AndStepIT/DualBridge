@@ -1,0 +1,14 @@
+[package]
+name = "ds-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ds-ui"
+path = "src/main.rs"
+
+[dependencies]
+ds-proto = { path = "../ds-proto" }
+ds-bridge = { path = "../ds-bridge" }
+eframe = "0.29"

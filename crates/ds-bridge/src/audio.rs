@@ -18,6 +18,8 @@ struct Inner {
     queue: VecDeque<i8>,
     last_active: Instant,
     gain: f32,
+    peak_l: f32,
+    peak_r: f32,
 }
 
 impl HapticsPipe {
@@ -30,12 +32,22 @@ impl HapticsPipe {
                 queue: VecDeque::with_capacity(4096),
                 last_active: Instant::now() - std::time::Duration::from_secs(60),
                 gain,
+                peak_l: 0.0,
+                peak_r: 0.0,
             }),
         }
     }
 
     pub fn set_gain(&self, g: f32) {
         self.inner.lock().unwrap().gain = g;
+    }
+
+    pub fn levels(&self) -> (f32, f32) {
+        let mut g = self.inner.lock().unwrap();
+        let res = (g.peak_l, g.peak_r);
+        g.peak_l *= 0.85;
+        g.peak_r *= 0.85;
+        res
     }
 
     /// `data` — кадры по 8 байт: ch1,ch2 (динамик), ch3,ch4 (haptics), s16le.
@@ -55,6 +67,8 @@ impl HapticsPipe {
                 if l8 != 0 || r8 != 0 {
                     active = true;
                 }
+                g.peak_l = g.peak_l.max((l8 as f32).abs() / 127.0);
+                g.peak_r = g.peak_r.max((r8 as f32).abs() / 127.0);
                 g.queue.push_back(l8);
                 g.queue.push_back(r8);
                 g.acc_l = 0;
