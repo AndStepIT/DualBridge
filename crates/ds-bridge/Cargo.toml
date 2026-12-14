@@ -1,0 +1,17 @@
+[package]
+name = "ds-bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "dsbridge"
+path = "src/main.rs"
+
+[dependencies]
+ds-proto = { path = "../ds-proto" }
+ds-bt = { path = "../ds-bt" }
+ds-usbvirt = { path = "../ds-usbvirt" }
+anyhow.workspace = true
+clap.workspace = true
+windows.workspace = true

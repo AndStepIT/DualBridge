@@ -158,10 +158,92 @@ pub fn find_dualsense(bt: bool) -> Result<HidInfo> {
         .ok_or_else(|| anyhow!("DualSense ({}) не найден", if bt { "Bluetooth" } else { "USB" }))
 }
 
+/// Описание одного HID-поля из preparsed data.
+#[derive(Debug, Clone)]
+pub struct FieldCaps {
+    pub kind: &'static str,
+    pub report_id: u8,
+    pub usage_page: u16,
+    pub usage: u16,
+    pub bit_size: u16,
+    pub count: u16,
+    pub is_button: bool,
+}
+
+/// Собирает список полей Input/Output/Feature из preparsed data (для сверки с эталонным дескриптором).
+pub fn field_caps(path: &str) -> Result<Vec<FieldCaps>> {
+    let h = open_handle(path, false)?;
+    let mut out = Vec::new();
+    unsafe {
+        let mut pp = PHIDP_PREPARSED_DATA::default();
+        if !HidD_GetPreparsedData(h, &mut pp).as_bool() {
+            bail!("HidD_GetPreparsedData");
+        }
+        let mut caps = HIDP_CAPS::default();
+        let _ = HidP_GetCaps(pp, &mut caps);
+        for (kind, rt) in [("input", HidP_Input), ("output", HidP_Output), ("feature", HidP_Feature)] {
+            let nv = match rt {
+                HidP_Input => caps.NumberInputValueCaps,
+                HidP_Output => caps.NumberOutputValueCaps,
+                _ => caps.NumberFeatureValueCaps,
+            };
+            if nv > 0 {
+                let mut n = nv;
+                let mut v = vec![HIDP_VALUE_CAPS::default(); nv as usize];
+                if HidP_GetValueCaps(rt, v.as_mut_ptr(), &mut n, pp) == HIDP_STATUS_SUCCESS {
+                    for c in v.iter().take(n as usize) {
+                        let usage = if c.IsRange.as_bool() { c.Anonymous.Range.UsageMin } else { c.Anonymous.NotRange.Usage };
+                        out.push(FieldCaps {
+                            kind,
+                            report_id: c.ReportID,
+                            usage_page: c.UsagePage,
+                            usage,
+                            bit_size: c.BitSize,
+                            count: c.ReportCount,
+                            is_button: false,
+                        });
+                    }
+                }
+            }
+            let nb = match rt {
+                HidP_Input => caps.NumberInputButtonCaps,
+                HidP_Output => caps.NumberOutputButtonCaps,
+                _ => caps.NumberFeatureButtonCaps,
+            };
+            if nb > 0 {
+                let mut n = nb;
+                let mut v = vec![HIDP_BUTTON_CAPS::default(); nb as usize];
+                if HidP_GetButtonCaps(rt, v.as_mut_ptr(), &mut n, pp) == HIDP_STATUS_SUCCESS {
+                    for c in v.iter().take(n as usize) {
+                        let usage = if c.IsRange.as_bool() { c.Anonymous.Range.UsageMin } else { c.Anonymous.NotRange.Usage };
+                        out.push(FieldCaps {
+                            kind,
+                            report_id: c.ReportID,
+                            usage_page: c.UsagePage,
+                            usage,
+                            bit_size: 1,
+                            count: 0,
+                            is_button: true,
+                        });
+                    }
+                }
+            }
+        }
+        let _ = HidD_FreePreparsedData(pp);
+        let _ = CloseHandle(h);
+    }
+    Ok(out)
+}
+
 pub struct HidDevice {
     handle: HANDLE,
     pub info: HidInfo,
 }
+
+// Хэндл HID можно безопасно передавать между потоками; одновременные вызовы
+// сериализуются ядром (синхронный файл), поэтому для параллелизма открывайте несколько хэндлов.
+unsafe impl Send for HidDevice {}
+unsafe impl Sync for HidDevice {}
 
 impl Drop for HidDevice {
     fn drop(&mut self) {
@@ -188,6 +270,15 @@ impl HidDevice {
         Ok(buf)
     }
 
+    /// HidD_SetFeature.
+    pub fn set_feature(&self, data: &[u8]) -> Result<()> {
+        let ok = unsafe { HidD_SetFeature(self.handle, data.as_ptr() as *const c_void, data.len() as u32) };
+        if !ok.as_bool() {
+            bail!("HidD_SetFeature({} байт) не удался: {}", data.len(), std::io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
     /// WriteFile (interrupt-канал). Буфер дополняется нулями до `pad_to`, если задан.
     pub fn write(&self, data: &[u8], pad_to: Option<usize>) -> Result<usize> {
         let mut v = data.to_vec();
@@ -211,6 +302,29 @@ impl HidDevice {
             bail!("HidD_SetOutputReport({} байт) не удался: {}", data.len(), std::io::Error::last_os_error());
         }
         Ok(())
+    }
+
+    /// Пытается получить сырой HID report descriptor (IOCTL_HID_GET_REPORT_DESCRIPTOR).
+    pub fn report_descriptor(&self) -> Result<Vec<u8>> {
+        use windows::Win32::System::IO::DeviceIoControl;
+        const IOCTL_HID_GET_REPORT_DESCRIPTOR: u32 = 0x000B_0007;
+        let mut buf = vec![0u8; 8192];
+        let mut n = 0u32;
+        unsafe {
+            DeviceIoControl(
+                self.handle,
+                IOCTL_HID_GET_REPORT_DESCRIPTOR,
+                None,
+                0,
+                Some(buf.as_mut_ptr() as *mut c_void),
+                buf.len() as u32,
+                Some(&mut n),
+                None,
+            )
+            .map_err(|e| anyhow!("IOCTL_HID_GET_REPORT_DESCRIPTOR: {e}"))?;
+        }
+        buf.truncate(n as usize);
+        Ok(buf)
     }
 
     /// Блокирующее чтение одного входного отчёта.

@@ -25,6 +25,24 @@ enum Cmd {
         #[arg(long)]
         usb: bool,
     },
+    /// Снять HID report descriptor (пытается через IOCTL) и сохранить в файл
+    Descriptor {
+        #[arg(long)]
+        usb: bool,
+        out: String,
+    },
+    /// Прочитать feature-отчёт по id/длине (для эталонов по USB)
+    Feature {
+        id: u8,
+        len: usize,
+        #[arg(long)]
+        usb: bool,
+    },
+    /// Список полей отчётов (сверка с эталонным дескриптором)
+    Caps {
+        #[arg(long)]
+        usb: bool,
+    },
     /// Цвет лайтбара по BT (0x31)
     Lightbar { r: u8, g: u8, b: u8 },
     /// Эффект на курок: left/right, rigid|pulse|off
@@ -108,6 +126,31 @@ fn main() -> Result<()> {
                 } else {
                     println!();
                 }
+            }
+        }
+        Cmd::Descriptor { usb, out } => {
+            let info = find_dualsense(!usb)?;
+            let dev = HidDevice::open(&info)?;
+            let d = dev.report_descriptor()?;
+            println!("{} байт", d.len());
+            std::fs::write(&out, &d)?;
+        }
+        Cmd::Feature { id, len, usb } => {
+            let info = find_dualsense(!usb)?;
+            let dev = HidDevice::open(&info)?;
+            let f = dev.get_feature(id, len)?;
+            println!("{:02X?}", f);
+        }
+        Cmd::Caps { usb } => {
+            let info = find_dualsense(!usb)?;
+            let mut f = ds_bt::field_caps(&info.path)?;
+            f.sort_by_key(|c| (c.kind, c.report_id));
+            for c in f {
+                println!(
+                    "{:7} id=0x{:02X} page=0x{:04X} usage=0x{:04X} bits={} count={}{}",
+                    c.kind, c.report_id, c.usage_page, c.usage, c.bit_size, c.count,
+                    if c.is_button { " (buttons)" } else { "" }
+                );
             }
         }
         Cmd::Lightbar { r, g, b } => {
