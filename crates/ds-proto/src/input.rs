@@ -111,11 +111,11 @@ pub fn parse_common(c: &[u8]) -> Option<InputState> {
         let bat = c[52];
         let raw_lvl = bat & 0x0F;
         let state = (bat >> 4) & 0x0F;
-        st.battery_percent = ((raw_lvl.min(10) as u16) * 10) as u8;
-        st.battery_charging = state == 1;
-        if state == 2 {
-            st.battery_percent = 100;
-        }
+        st.battery_percent = if raw_lvl >= 10 || state == 2 {
+            100
+        } else {
+            (raw_lvl * 10 + 5).min(100)
+        };
     }
     Some(st)
 }

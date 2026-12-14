@@ -974,6 +974,7 @@ name = "ds-ui"
 version = "0.1.0"
 dependencies = [
  "ds-bridge",
+ "ds-bt",
  "ds-proto",
  "eframe",
 ]
