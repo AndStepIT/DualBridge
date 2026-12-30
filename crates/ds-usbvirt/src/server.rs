@@ -235,6 +235,14 @@ impl<H: Handler> Server<H> {
         self.conn.lock().unwrap().is_some()
     }
 
+    /// Close our own import, regardless of which port the driver assigned.
+    pub fn disconnect(&self) -> io::Result<()> {
+        if let Some(conn) = self.conn.lock().unwrap().clone() {
+            conn.stream.lock().unwrap().shutdown(std::net::Shutdown::Both)?;
+        }
+        Ok(())
+    }
+
     fn serve(self: &Arc<Self>, mut s: TcpStream) -> io::Result<()> {
         // --- OP-фаза ---
         loop {
@@ -282,7 +290,7 @@ impl<H: Handler> Server<H> {
         *self.conn.lock().unwrap() = Some(conn.clone());
         self.handler.attached();
 
-        let sconn = conn.clone();
+        let sconn = Arc::downgrade(&conn);
         std::thread::spawn(move || scheduler(sconn, rx));
 
         loop {
@@ -528,7 +536,7 @@ fn ret_submit(
 }
 
 /// Поток, завершающий iso-URB в нужный момент (имитация реального времени шины).
-fn scheduler(conn: Arc<Conn>, rx: mpsc::Receiver<Delayed>) {
+fn scheduler(conn: std::sync::Weak<Conn>, rx: mpsc::Receiver<Delayed>) {
     let mut heap: BinaryHeap<Reverse<Delayed>> = BinaryHeap::new();
     loop {
         let timeout = match heap.peek() {
@@ -546,6 +554,7 @@ fn scheduler(conn: Arc<Conn>, rx: mpsc::Receiver<Delayed>) {
                 break;
             }
             let Reverse(d) = heap.pop().unwrap();
+            let Some(conn) = conn.upgrade() else { return };
             let skip = {
                 let mut st = conn.state.lock().unwrap();
                 st.delayed_seqs.remove(&d.seq);

@@ -13,3 +13,13 @@ ds-proto = { path = "../ds-proto" }
 ds-bt = { path = "../ds-bt" }
 ds-bridge = { path = "../ds-bridge" }
 eframe = "0.29"
+glam = "0.30"
+flate2 = "1.1.11"
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging", "Win32_UI_Controls_Dialogs"] }
+
+[build-dependencies]
+winresource = "0.1.34"

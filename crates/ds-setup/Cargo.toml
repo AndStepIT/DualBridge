@@ -1,0 +1,12 @@
+[package]
+name = "ds-setup"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "DualSenseBridge-Setup"
+path = "src/main.rs"
+
+[dependencies]
+eframe = "0.29"

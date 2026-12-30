@@ -8,6 +8,18 @@ pub struct TouchPoint {
     pub y: u16,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum BatteryState {
+    #[default]
+    Discharging,
+    Charging,
+    Complete,
+    AbnormalVoltage,
+    AbnormalTemperature,
+    ChargingError,
+    Unknown(u8),
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 pub struct InputState {
     pub lx: u8,
@@ -22,6 +34,8 @@ pub struct InputState {
     pub touch: [TouchPoint; 2],
     pub battery_percent: u8,
     pub battery_charging: bool,
+    pub battery_state: BatteryState,
+    pub usb_power: bool,
 }
 
 impl InputState {
@@ -111,11 +125,25 @@ pub fn parse_common(c: &[u8]) -> Option<InputState> {
         let bat = c[52];
         let raw_lvl = bat & 0x0F;
         let state = (bat >> 4) & 0x0F;
-        st.battery_percent = if raw_lvl >= 10 || state == 2 {
+        st.battery_state = match state {
+            0x00 => BatteryState::Discharging,
+            0x01 => BatteryState::Charging,
+            0x02 => BatteryState::Complete,
+            0x0A => BatteryState::AbnormalVoltage,
+            0x0B => BatteryState::AbnormalTemperature,
+            0x0F => BatteryState::ChargingError,
+            other => BatteryState::Unknown(other),
+        };
+        st.battery_charging = st.battery_state == BatteryState::Charging;
+        st.battery_percent = if raw_lvl >= 10 || st.battery_state == BatteryState::Complete {
             100
         } else {
             (raw_lvl * 10 + 5).min(100)
         };
+    }
+    if c.len() >= 54 {
+        // Биты 3..=5: PluggedUsbData, PluggedUsbPower, UsbPowerOnBT
+        st.usb_power = (c[53] & 0b0011_1000) != 0;
     }
     Some(st)
 }
@@ -126,4 +154,45 @@ pub fn parse_0x31(report: &[u8]) -> Option<InputState> {
         return None;
     }
     parse_common(&report[2..])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn battery_and_charging_states() {
+        let mut r = [0u8; 78];
+        r[0] = 0x31;
+
+        // Discharging, level 3 -> 35%
+        r[2 + 52] = 0x03;
+        let st = parse_0x31(&r).unwrap();
+        assert_eq!(st.battery_percent, 35);
+        assert!(!st.battery_charging);
+        assert_eq!(st.battery_state, BatteryState::Discharging);
+        assert!(!st.usb_power);
+
+        // Charging, level 0 -> 5%, charging = true, PluggedUsbData
+        r[2 + 52] = 0x10;
+        r[2 + 53] = 0x08;
+        let st = parse_0x31(&r).unwrap();
+        assert_eq!(st.battery_percent, 5);
+        assert!(st.battery_charging);
+        assert_eq!(st.battery_state, BatteryState::Charging);
+        assert!(st.usb_power);
+
+        // Complete -> 100%, charging = false
+        r[2 + 52] = 0x20;
+        let st = parse_0x31(&r).unwrap();
+        assert_eq!(st.battery_percent, 100);
+        assert!(!st.battery_charging);
+        assert_eq!(st.battery_state, BatteryState::Complete);
+
+        // Charging error
+        r[2 + 52] = 0xB0;
+        let st = parse_0x31(&r).unwrap();
+        assert!(!st.battery_charging);
+        assert_eq!(st.battery_state, BatteryState::AbnormalTemperature);
+    }
 }

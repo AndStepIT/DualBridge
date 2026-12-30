@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/ds-proto", "crates/ds-bt", "crates/ds-cli", "crates/ds-usbdump", "crates/ds-usbvirt", "crates/ds-bridge", "crates/ds-ui"]
+members = ["crates/ds-proto", "crates/ds-bt", "crates/ds-cli", "crates/ds-usbdump", "crates/ds-usbvirt", "crates/ds-bridge", "crates/ds-ui", "crates/ds-setup"]
 
 [workspace.package]
 version = "0.1.0"

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="glass" x1="0.14" y1="0" x2="0.86" y2="1">
+      <stop stop-color="#c592ff"/>
+      <stop offset=".46" stop-color="#8d4af7"/>
+      <stop offset="1" stop-color="#5420b5"/>
+    </linearGradient>
+    <linearGradient id="edge" x2="0" y2="1">
+      <stop stop-color="white" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#6f32de" stop-opacity=".65"/>
+    </linearGradient>
+    <linearGradient id="shell" x2=".2" y2="1">
+      <stop stop-color="white"/>
+      <stop offset="1" stop-color="#f2eaff"/>
+    </linearGradient>
+    <path id="pad" d="M37 178 C33 153 43 112 56 85 Q63 71 80 69 Q128 63 176 69 Q193 71 200 85 C213 112 223 153 219 178 C217 196 203 201 191 189 L163 159 Q157 153 148 153 H108 Q99 153 93 159 L65 189 C53 201 39 196 37 178Z"/>
+  </defs>
+  <rect x="7" y="7" width="242" height="242" rx="61" fill="url(#glass)" stroke="url(#edge)" stroke-width="4"/>
+  <use href="#pad" fill="#421698" opacity=".45" transform="translate(0 8)"/>
+  <use href="#pad" fill="url(#shell)"/>
+  <path d="M101 67 Q128 64 155 67 L150 88 Q148 95 141 95 H115 Q108 95 106 88Z" fill="#8440ec"/>
+  <g fill="#7031d7">
+    <path d="M78 96 h8 q2 0 2 2 v10 h10 q2 0 2 2 v8 q0 2 -2 2 h-10 v10 q0 2 -2 2 h-8 q-2 0 -2 -2 v-10 h-10 q-2 0 -2 -2 v-8 q0 -2 2 -2 h10 v-10 q0 -2 2 -2Z"/>
+    <circle cx="164" cy="122" r="8"/><circle cx="182" cy="105" r="8"/>
+    <circle cx="108" cy="141" r="10"/><circle cx="148" cy="141" r="10"/>
+  </g>
+</svg>

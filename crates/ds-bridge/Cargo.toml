@@ -14,4 +14,5 @@ ds-bt = { path = "../ds-bt" }
 ds-usbvirt = { path = "../ds-usbvirt" }
 anyhow.workspace = true
 clap.workspace = true
-windows.workspace = true
+windows = { workspace = true, features = ["implement", "Win32_System_Variant"] }
+windows-core = "0.58"
